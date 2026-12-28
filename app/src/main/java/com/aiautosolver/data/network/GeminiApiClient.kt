@@ -3,6 +3,7 @@ package com.aiautosolver.data.network
 import android.util.Base64
 import com.aiautosolver.domain.model.AppSettings
 import com.aiautosolver.domain.model.PreferredLanguage
+import com.aiautosolver.domain.model.ReferenceDocument
 import com.aiautosolver.domain.model.SolveResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -17,6 +18,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -41,7 +43,8 @@ class GeminiApiClient(
 
     suspend fun solveImage(
         jpegBytes: ByteArray,
-        settings: AppSettings
+        settings: AppSettings,
+        activeReferences: List<ReferenceDocument> = emptyList()
     ): SolveResponse = withContext(Dispatchers.IO) {
         if (!settings.isConfigured) {
             throw GeminiApiException(
@@ -67,7 +70,8 @@ class GeminiApiClient(
         val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
         val requestJson = buildRequestPayload(
             base64Image = base64Image,
-            settings = settings
+            settings = settings,
+            activeReferences = activeReferences
         )
 
         var lastError: GeminiApiException? = null
@@ -130,7 +134,11 @@ class GeminiApiClient(
         throw lastError ?: GeminiApiException("Failed to reach Gemini API.", isRetryable = true)
     }
 
-    private fun buildRequestPayload(base64Image: String, settings: AppSettings): String {
+    private fun buildRequestPayload(
+        base64Image: String,
+        settings: AppSettings,
+        activeReferences: List<ReferenceDocument>
+    ): String {
         val languageInstruction = when (settings.preferredLanguage) {
             PreferredLanguage.AUTO ->
                 "Reply in the same language as each question (Arabic for Arabic questions, English for English questions)."
@@ -145,17 +153,25 @@ class GeminiApiClient(
             "Set explanation to an empty string \"\" to minimize output."
         }
 
+        val referenceInstruction = if (activeReferences.isNotEmpty()) {
+            val subjects = activeReferences.map { it.subject }.distinct().joinToString(", ")
+            "9. Subject reference materials are attached ($subjects). Use them FIRST to verify facts, definitions, formulas, and grammar rules, and to accurately infer any blurry or partially cut-off question."
+        } else {
+            ""
+        }
+
         val prompt = """
             You are an expert academic tutor. Analyze the image of a worksheet or exam paper and solve ALL visible questions.
             Rules:
             1. Detect Arabic, English, math, grammar, science, and general educational questions accurately.
             2. Preserve the exact original question numbering from the image. If there are 10 questions, return all 10.
             3. For multiple-choice questions, give the exact option letter/label AND short option text when helpful (e.g., "B) القاهرة" or "B").
-            4. If a question is blurry, cropped, or unreadable, DO NOT guess or invent an answer — set "readable": false, "answer": "Unreadable", and explain briefly why.
+            4. If a question is blurry, dim, low-resolution, or partially cropped, use ALL visible words, subject context, grammar/math patterns, and visible multiple-choice options to infer the most likely question and provide your BEST answer. In that case, set "readable": false and note briefly in "explanation" that it was inferred from partial/blurry text (if completely blank or totally impossible to infer, set "answer": "Unreadable").
             5. If there are no visible questions in the image, return an empty "questions" array.
             6. $languageInstruction
             7. $explanationInstruction
             8. Return strictly valid JSON matching the requested schema.
+            $referenceInstruction
         """.trimIndent()
 
         val schema = buildJsonObject {
@@ -244,6 +260,51 @@ class GeminiApiClient(
                                 "parts",
                                 buildJsonArray {
                                     add(buildJsonObject { put("text", prompt) })
+                                    // Attach enabled subject reference materials (PDF / Images / Text)
+                                    activeReferences.forEach { ref ->
+                                        val file = File(ref.localPath)
+                                        if (file.exists()) {
+                                            when {
+                                                ref.mimeType.startsWith("text/") -> {
+                                                    val snippet = runCatching {
+                                                        file.readText(Charsets.UTF_8).take(16_000)
+                                                    }.getOrNull()
+                                                    if (!snippet.isNullOrBlank()) {
+                                                        add(
+                                                            buildJsonObject {
+                                                                put(
+                                                                    "text",
+                                                                    "--- Reference [${ref.subject}] ${ref.name} ---\n$snippet"
+                                                                )
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                                ref.mimeType == "application/pdf" || ref.mimeType.startsWith("image/") -> {
+                                                    val bytes = runCatching { file.readBytes() }.getOrNull()
+                                                    if (bytes != null && bytes.isNotEmpty()) {
+                                                        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                                        add(
+                                                            buildJsonObject {
+                                                                put("text", "Reference file [${ref.subject}]: ${ref.name}")
+                                                            }
+                                                        )
+                                                        add(
+                                                            buildJsonObject {
+                                                                put(
+                                                                    "inline_data",
+                                                                    buildJsonObject {
+                                                                        put("mime_type", ref.mimeType)
+                                                                        put("data", b64)
+                                                                    }
+                                                                )
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     add(
                                         buildJsonObject {
                                             put(
@@ -267,6 +328,21 @@ class GeminiApiClient(
                     put("temperature", 0.1)
                     put("responseMimeType", "application/json")
                     put("responseSchema", schema)
+                    val modelLower = settings.modelName.lowercase()
+                    when {
+                        modelLower.contains("2.5") -> {
+                            put(
+                                "thinkingConfig",
+                                buildJsonObject { put("thinkingBudget", 0) }
+                            )
+                        }
+                        modelLower.contains("3.") || modelLower.contains("4") || modelLower.contains("latest") -> {
+                            put(
+                                "thinkingConfig",
+                                buildJsonObject { put("thinkingLevel", "low") }
+                            )
+                        }
+                    }
                 }
             )
         }

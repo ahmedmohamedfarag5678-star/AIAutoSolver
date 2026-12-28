@@ -16,18 +16,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -35,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.aiautosolver.domain.model.SolvedBatch
 import com.aiautosolver.domain.model.SolvedQuestion
 import com.aiautosolver.ui.theme.SolverColors
+import kotlinx.coroutines.delay
 
 private fun containsArabic(text: String): Boolean {
     return text.any { ch ->
@@ -47,6 +58,16 @@ fun SolvedBatchCard(
     batch: SolvedBatch,
     modifier: Modifier = Modifier
 ) {
+    val clipboardManager = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600L)
+            copied = false
+        }
+    }
+
     val isBatchRtl = batch.language.equals("ar", ignoreCase = true)
     val langBadge = when (batch.language.lowercase()) {
         "ar" -> "AR"
@@ -105,10 +126,33 @@ fun SolvedBatchCard(
                     }
                 }
 
-                Text(
-                    text = "${batch.questions.size} Q • ${"%.1f".format(batch.latencyMs / 1000f)}s",
-                    style = MaterialTheme.typography.labelMedium
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${batch.questions.size} Q • ${"%.1f".format(batch.latencyMs / 1000f)}s",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    IconButton(
+                        onClick = {
+                            val text = batch.questions.joinToString("\n") { q ->
+                                if (q.explanation.isNotBlank()) {
+                                    "${q.number}) ${q.answer} — ${q.explanation}"
+                                } else {
+                                    "${q.number}) ${q.answer}"
+                                }
+                            }
+                            clipboardManager.setText(AnnotatedString(text))
+                            copied = true
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy all answers",
+                            tint = if (copied) SolverColors.Success else SolverColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
 
             // Numbered questions

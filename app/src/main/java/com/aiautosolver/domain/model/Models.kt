@@ -55,15 +55,17 @@ enum class PreferredLanguage(val code: String, val displayName: String) {
 
 data class AppSettings(
     val apiKey: String = "",
+    val backupApiKey: String = "",
+    val backupModelName: String = "gemini-3.5-flash-lite",
     val proxyUrl: String = "",
-    val modelName: String = "gemini-2.5-flash-lite",
+    val modelName: String = "gemini-3.8-flash",
     val cooldownSeconds: Int = 4,
     val dailyLimit: Int = 50,
     val includeExplanations: Boolean = true,
     val preferredLanguage: PreferredLanguage = PreferredLanguage.AUTO
 ) {
     val isConfigured: Boolean
-        get() = proxyUrl.isNotBlank() || apiKey.isNotBlank()
+        get() = proxyUrl.isNotBlank() || apiKey.isNotBlank() || backupApiKey.isNotBlank()
 
     val isUsingProxy: Boolean
         get() = proxyUrl.isNotBlank()
@@ -92,6 +94,16 @@ data class DailyUsage(
     val dailyLimit: Int
 )
 
+data class ReferenceDocument(
+    val id: String,
+    val name: String,
+    val subject: String,
+    val mimeType: String,
+    val localPath: String,
+    val sizeBytes: Long,
+    val enabled: Boolean = true
+)
+
 data class SolverUiState(
     val isAutoModeEnabled: Boolean = true,
     val isAnalyzing: Boolean = false,
@@ -104,8 +116,10 @@ data class SolverUiState(
     val latestError: ErrorBanner? = null,
     val settings: AppSettings = AppSettings(),
     val usage: DailyUsage = DailyUsage("", 0, 50),
+    val references: List<ReferenceDocument> = emptyList(),
     val showSettingsDialog: Boolean = false,
     val showPrivacyDialog: Boolean = false,
+    val showReferencesDialog: Boolean = false,
     val hasCameraPermission: Boolean = false,
     val cooldownRemainingMs: Long = 0L
 )

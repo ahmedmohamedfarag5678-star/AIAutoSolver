@@ -6,6 +6,7 @@ import com.aiautosolver.data.network.RateLimiter
 import com.aiautosolver.data.security.SecureSettingsStore
 import com.aiautosolver.domain.model.AppSettings
 import com.aiautosolver.domain.model.DailyUsage
+import com.aiautosolver.domain.model.ReferenceDocument
 import com.aiautosolver.domain.model.SolveResponse
 
 /**
@@ -46,7 +47,8 @@ class SolverRepository(
 
     suspend fun solveQuestionSheet(
         jpegBytes: ByteArray,
-        settings: AppSettings
+        settings: AppSettings,
+        activeReferences: List<ReferenceDocument> = emptyList()
     ): Result<SolveResult> {
         val now = System.currentTimeMillis()
         val usage = settingsStore.loadDailyUsage(settings.dailyLimit)
@@ -83,7 +85,22 @@ class SolverRepository(
         val start = System.currentTimeMillis()
 
         return try {
-            val response = apiClient.solveImage(jpegBytes, settings)
+            val response = try {
+                apiClient.solveImage(jpegBytes, settings, activeReferences)
+            } catch (primaryError: Exception) {
+                val shouldFallback = !settings.isUsingProxy &&
+                    settings.backupApiKey.isNotBlank() &&
+                    (primaryError is GeminiApiException && (primaryError.isRetryable || primaryError.statusCode == 404 || primaryError.statusCode == 429))
+                if (shouldFallback) {
+                    val backupSettings = settings.copy(
+                        apiKey = settings.backupApiKey,
+                        modelName = settings.backupModelName.ifBlank { "gemini-3.5-flash-lite" }
+                    )
+                    apiClient.solveImage(jpegBytes, backupSettings, activeReferences)
+                } else {
+                    throw primaryError
+                }
+            }
             val latencyMs = System.currentTimeMillis() - start
             val updatedUsage = settingsStore.incrementDailyUsage(settings.dailyLimit)
             Result.success(

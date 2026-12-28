@@ -58,6 +58,8 @@ class SecureSettingsStore(context: Context) {
 
         return AppSettings(
             apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
+            backupApiKey = prefs.getString(KEY_BACKUP_API_KEY, "") ?: "",
+            backupModelName = prefs.getString(KEY_BACKUP_MODEL, "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite",
             proxyUrl = effectiveProxy,
             modelName = effectiveModel,
             cooldownSeconds = prefs.getInt(KEY_COOLDOWN_SEC, 4).coerceIn(2, 30),
@@ -70,6 +72,8 @@ class SecureSettingsStore(context: Context) {
     fun saveSettings(settings: AppSettings) {
         prefs.edit()
             .putString(KEY_API_KEY, settings.apiKey.trim())
+            .putString(KEY_BACKUP_API_KEY, settings.backupApiKey.trim())
+            .putString(KEY_BACKUP_MODEL, settings.backupModelName.trim().ifBlank { "gemini-3.5-flash-lite" })
             .putString(KEY_PROXY_URL, settings.proxyUrl.trim())
             .putString(KEY_MODEL, settings.modelName.trim().ifBlank { BuildConfig.DEFAULT_GEMINI_MODEL })
             .putInt(KEY_COOLDOWN_SEC, settings.cooldownSeconds.coerceIn(2, 30))
@@ -107,6 +111,8 @@ class SecureSettingsStore(context: Context) {
         private const val FALLBACK_PREFS_NAME = "ai_auto_solver_prefs"
 
         private const val KEY_API_KEY = "gemini_api_key"
+        private const val KEY_BACKUP_API_KEY = "gemini_backup_api_key"
+        private const val KEY_BACKUP_MODEL = "gemini_backup_model"
         private const val KEY_PROXY_URL = "proxy_url"
         private const val KEY_MODEL = "gemini_model"
         private const val KEY_COOLDOWN_SEC = "cooldown_seconds"

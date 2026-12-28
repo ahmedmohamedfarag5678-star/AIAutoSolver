@@ -1,5 +1,7 @@
 package com.aiautosolver.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -7,6 +9,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -60,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +77,7 @@ import com.aiautosolver.camera.CameraController
 import com.aiautosolver.domain.model.DetectionPhase
 import com.aiautosolver.domain.model.SolverUiState
 import com.aiautosolver.ui.components.PrivacyDialog
+import com.aiautosolver.ui.components.ReferencesDialog
 import com.aiautosolver.ui.components.SettingsDialog
 import com.aiautosolver.ui.components.SolvedBatchCard
 import com.aiautosolver.ui.theme.SolverColors
@@ -84,6 +91,14 @@ fun AutoSolverScreen(
     onOpenAppSettings: () -> Unit
 ) {
     val listState = rememberLazyListState()
+    var pendingReferenceSubject by remember { mutableStateOf("General") }
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.addReferenceFile(uri, pendingReferenceSubject)
+        }
+    }
     var manualCameraOverride by remember { mutableStateOf<Boolean?>(null) }
 
     // Reset manual override whenever a new scan starts or a new answer batch arrives
@@ -125,6 +140,7 @@ fun AutoSolverScreen(
             onToggleAuto = viewModel::toggleAutoMode,
             onRescan = viewModel::rescanCurrentSheet,
             onClear = viewModel::clearHistory,
+            onReferences = viewModel::openReferencesDialog,
             onPrivacy = viewModel::openPrivacyDialog,
             onSettings = viewModel::openSettingsDialog
         )
@@ -262,6 +278,21 @@ fun AutoSolverScreen(
     if (uiState.showPrivacyDialog) {
         PrivacyDialog(onDismiss = viewModel::closePrivacyDialog)
     }
+
+    if (uiState.showReferencesDialog) {
+        ReferencesDialog(
+            references = uiState.references,
+            onPickFile = { subject ->
+                pendingReferenceSubject = subject
+                filePickerLauncher.launch(
+                    arrayOf("application/pdf", "text/*", "image/*")
+                )
+            },
+            onToggleReference = viewModel::toggleReference,
+            onDeleteReference = viewModel::deleteReference,
+            onDismiss = viewModel::closeReferencesDialog
+        )
+    }
 }
 
 @Composable
@@ -270,6 +301,7 @@ private fun TopHeaderBar(
     onToggleAuto: () -> Unit,
     onRescan: () -> Unit,
     onClear: () -> Unit,
+    onReferences: () -> Unit,
     onPrivacy: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -331,6 +363,14 @@ private fun TopHeaderBar(
                 )
             }
         }
+        val activeRefsCount = uiState.references.count { it.enabled }
+        IconButton(onClick = onReferences) {
+            Icon(
+                imageVector = Icons.Rounded.MenuBook,
+                contentDescription = "Subject references",
+                tint = if (activeRefsCount > 0) SolverColors.Success else SolverColors.TextSecondary
+            )
+        }
         IconButton(onClick = onPrivacy) {
             Icon(
                 imageVector = Icons.Rounded.PrivacyTip,
@@ -358,6 +398,7 @@ private fun CameraPreviewCard(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var zoomRatio by remember { mutableStateOf(1.0f) }
     val previewView = remember(context) {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -405,7 +446,13 @@ private fun CameraPreviewCard(
     ) {
         AndroidView(
             factory = { previewView },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        controller.focusAt(previewView, offset.x, offset.y)
+                    }
+                }
         )
 
         // Subtle framing corners overlay
@@ -419,6 +466,36 @@ private fun CameraPreviewCard(
                     shape = RoundedCornerShape(12.dp)
                 )
         )
+
+        // Quick silent zoom pills (1x / 1.5x / 2x) for sharper reading on weak cameras
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x990A0E14))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(1.0f to "1×", 1.5f to "1.5×", 2.0f to "2×").forEach { (ratio, label) ->
+                val selected = zoomRatio == ratio
+                Text(
+                    text = label,
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) SolverColors.Primary else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) SolverColors.Primary.copy(alpha = 0.22f) else Color.Transparent)
+                        .clickable {
+                            zoomRatio = ratio
+                            controller.setZoomRatio(ratio)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
 
         // Expand / Collapse camera size button
         IconButton(

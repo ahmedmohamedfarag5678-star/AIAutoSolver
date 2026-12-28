@@ -3,7 +3,9 @@ package com.aiautosolver.camera
 import android.content.Context
 import android.util.Log
 import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -15,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.aiautosolver.domain.model.FrameAnalysisResult
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Manages CameraX preview and continuous automatic frame analysis.
@@ -31,6 +34,7 @@ class CameraController(
 ) {
     private val analyzerExecutor = Executors.newSingleThreadExecutor()
     private var cameraProvider: ProcessCameraProvider? = null
+    private var camera: Camera? = null
     private var lastFrameTimestampMs = 0L
 
     fun startCamera(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
@@ -65,7 +69,7 @@ class CameraController(
                     }
 
                 provider.unbindAll()
-                provider.bindToLifecycle(
+                camera = provider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
@@ -115,7 +119,24 @@ class CameraController(
         }
     }
 
+    fun setZoomRatio(ratio: Float) {
+        val activeCamera = camera ?: return
+        val zoomState = activeCamera.cameraInfo.zoomState.value ?: return
+        val clamped = ratio.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+        activeCamera.cameraControl.setZoomRatio(clamped)
+    }
+
+    fun focusAt(previewView: PreviewView, x: Float, y: Float) {
+        val activeCamera = camera ?: return
+        val point = previewView.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+            .build()
+        activeCamera.cameraControl.startFocusAndMetering(action)
+    }
+
     fun stopCamera() {
+        camera = null
         cameraProvider?.unbindAll()
     }
 

@@ -13,6 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aiautosolver.domain.model.AppSettings
 import com.aiautosolver.domain.model.PreferredLanguage
+import com.aiautosolver.domain.model.ReferenceDocument
 import com.aiautosolver.ui.theme.SolverColors
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -54,6 +58,8 @@ fun SettingsDialog(
 ) {
     var apiKey by remember(initialSettings) { mutableStateOf(initialSettings.apiKey) }
     var showKey by remember { mutableStateOf(false) }
+    var backupApiKey by remember(initialSettings) { mutableStateOf(initialSettings.backupApiKey) }
+    var backupModelName by remember(initialSettings) { mutableStateOf(initialSettings.backupModelName) }
     var proxyUrl by remember(initialSettings) { mutableStateOf(initialSettings.proxyUrl) }
     var modelName by remember(initialSettings) { mutableStateOf(initialSettings.modelName) }
     var cooldownSec by remember(initialSettings) { mutableFloatStateOf(initialSettings.cooldownSeconds.toFloat()) }
@@ -62,9 +68,9 @@ fun SettingsDialog(
     var preferredLanguage by remember(initialSettings) { mutableStateOf(initialSettings.preferredLanguage) }
 
     val modelPresets = listOf(
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.0-flash"
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-flash-latest"
     )
 
     AlertDialog(
@@ -111,6 +117,24 @@ fun SettingsDialog(
                             )
                         }
                     },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = backupApiKey,
+                    onValueChange = { backupApiKey = it },
+                    label = { Text("Backup Gemini API Key (Optional)") },
+                    placeholder = { Text("AIza... (used if primary hits limit)") },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = backupModelName,
+                    onValueChange = { backupModelName = it },
+                    label = { Text("Backup Model Name") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -222,8 +246,10 @@ fun SettingsDialog(
                     onSave(
                         initialSettings.copy(
                             apiKey = apiKey.trim(),
+                            backupApiKey = backupApiKey.trim(),
+                            backupModelName = backupModelName.trim().ifBlank { "gemini-3.5-flash-lite" },
                             proxyUrl = proxyUrl.trim(),
-                            modelName = modelName.trim().ifBlank { "gemini-2.5-flash-lite" },
+                            modelName = modelName.trim().ifBlank { "gemini-3.8-flash" },
                             cooldownSeconds = cooldownSec.toInt(),
                             dailyLimit = dailyLimit.toInt(),
                             includeExplanations = includeExplanations,
@@ -277,6 +303,128 @@ fun PrivacyDialog(onDismiss: () -> Unit) {
         confirmButton = {
             Button(onClick = onDismiss) {
                 Text("Got it")
+            }
+        }
+    )
+}
+
+@Composable
+fun ReferencesDialog(
+    references: List<ReferenceDocument>,
+    onPickFile: (subject: String) -> Unit,
+    onToggleReference: (String) -> Unit,
+    onDeleteReference: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var subjectName by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SolverColors.Surface,
+        title = {
+            Text(
+                text = "Subject Reference Files",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Attach PDF, TXT, or summary photos (max 6 MB each) for a subject. Active references are sent with each scan to improve accuracy and help infer blurry or partial questions.",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = SolverColors.TextSecondary
+                )
+
+                OutlinedTextField(
+                    value = subjectName,
+                    onValueChange = { subjectName = it },
+                    label = { Text("Subject Name (e.g. نحو، فيزياء، Math)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = { onPickFile(subjectName.trim().ifBlank { "General" }) },
+                    colors = ButtonDefaults.buttonColors(containerColor = SolverColors.Primary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null
+                    )
+                    Spacer(Modifier.padding(horizontal = 4.dp))
+                    Text("Add PDF / TXT / Image", fontWeight = FontWeight.Bold)
+                }
+
+                if (references.isEmpty()) {
+                    Text(
+                        text = "No reference files added yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                } else {
+                    references.forEach { doc ->
+                        Surface(
+                            color = SolverColors.SurfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = if (doc.enabled) SolverColors.Primary else SolverColors.TextMuted
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 8.dp)
+                                ) {
+                                    Text(
+                                        text = doc.name,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = SolverColors.TextPrimary,
+                                        maxLines = 1
+                                    )
+                                    val sizeKb = (doc.sizeBytes / 1024L).coerceAtLeast(1L)
+                                    Text(
+                                        text = "${doc.subject} • ${sizeKb} KB",
+                                        fontSize = 11.sp,
+                                        color = SolverColors.TextSecondary
+                                    )
+                                }
+                                Switch(
+                                    checked = doc.enabled,
+                                    onCheckedChange = { onToggleReference(doc.id) }
+                                )
+                                IconButton(onClick = { onDeleteReference(doc.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete reference",
+                                        tint = SolverColors.Error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Done")
             }
         }
     )

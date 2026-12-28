@@ -1,10 +1,12 @@
 package com.aiautosolver.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aiautosolver.camera.DocumentStabilityDetector
 import com.aiautosolver.data.network.GeminiApiException
+import com.aiautosolver.data.repository.ReferenceStore
 import com.aiautosolver.data.repository.SolverRepository
 import com.aiautosolver.data.security.SecureSettingsStore
 import com.aiautosolver.domain.model.AppSettings
@@ -23,10 +25,11 @@ import java.util.UUID
 class SolverViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsStore = SecureSettingsStore(application.applicationContext)
+    private val referenceStore = ReferenceStore(application.applicationContext)
     private val repository = SolverRepository(settingsStore)
 
     val detector = DocumentStabilityDetector(
-        stabilityDurationMs = 900L,
+        stabilityDurationMs = 550L,
         motionThreshold = 0.045f,
         duplicateMaxDistance = 8,
         newSheetMinDistance = 14
@@ -40,9 +43,11 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
     private fun createInitialState(): SolverUiState {
         val settings = repository.loadSettings()
         val usage = repository.loadDailyUsage(settings.dailyLimit)
+        val references = referenceStore.loadReferences()
         return SolverUiState(
             settings = settings,
             usage = usage,
+            references = references,
             statusText = if (settings.isConfigured) {
                 "Point camera at a question sheet"
             } else {
@@ -115,7 +120,12 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
 
-            val result = repository.solveQuestionSheet(jpegBytes, current.settings)
+            val activeRefs = current.references.filter { it.enabled }
+            val result = repository.solveQuestionSheet(
+                jpegBytes = jpegBytes,
+                settings = current.settings,
+                activeReferences = activeRefs
+            )
 
             result.fold(
                 onSuccess = { solveResult ->
@@ -248,6 +258,48 @@ class SolverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closePrivacyDialog() {
         _uiState.update { it.copy(showPrivacyDialog = false) }
+    }
+
+    fun openReferencesDialog() {
+        _uiState.update { it.copy(showReferencesDialog = true) }
+    }
+
+    fun closeReferencesDialog() {
+        _uiState.update { it.copy(showReferencesDialog = false) }
+    }
+
+    fun addReferenceFile(uri: Uri, subject: String) {
+        val res = referenceStore.addFromUri(uri, subject)
+        res.fold(
+            onSuccess = {
+                _uiState.update { state ->
+                    state.copy(
+                        references = referenceStore.loadReferences(),
+                        latestError = null
+                    )
+                }
+            },
+            onFailure = { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        latestError = ErrorBanner(
+                            message = error.localizedMessage ?: "Failed to add reference file.",
+                            isRetryable = false
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    fun toggleReference(id: String) {
+        val updated = referenceStore.toggleEnabled(id)
+        _uiState.update { it.copy(references = updated) }
+    }
+
+    fun deleteReference(id: String) {
+        val remaining = referenceStore.deleteReference(id)
+        _uiState.update { it.copy(references = remaining) }
     }
 
     fun saveSettings(updated: AppSettings) {
