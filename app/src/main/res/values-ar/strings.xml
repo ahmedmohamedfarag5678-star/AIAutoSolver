@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">الحلال التلقائي الذكي</string>
+    <string name="permission_title">مطلوب إذن الكاميرا</string>
+    <string name="permission_description">يستخدم التطبيق بث الكاميرا المباشر لاكتشاف الأسئلة على الورق وحلها تلقائياً. لا تتم معالجة الصور إلا أثناء التشغيل ولا يتم حفظها بشكل دائم.</string>
+    <string name="grant_camera">السماح بالكاميرا</string>
+    <string name="open_settings">فتح الإعدادات</string>
+</resources>

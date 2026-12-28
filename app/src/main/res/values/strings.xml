@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">AI Auto Solver</string>
+    <string name="permission_title">Camera Access Needed</string>
+    <string name="permission_description">AI Auto Solver uses your camera live feed to automatically detect and solve questions on paper. Images are only processed while active and are never saved permanently.</string>
+    <string name="grant_camera">Allow Camera</string>
+    <string name="open_settings">Open Settings</string>
+</resources>
