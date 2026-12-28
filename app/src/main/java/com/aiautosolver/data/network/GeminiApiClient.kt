@@ -75,7 +75,7 @@ class GeminiApiClient(
         )
 
         var lastError: GeminiApiException? = null
-        val maxAttempts = 3 // initial attempt + up to 2 safe retries
+        val maxAttempts = 2 // fail faster and let backup key/model take over promptly
 
         for (attempt in 1..maxAttempts) {
             val requestBuilder = Request.Builder()
@@ -390,9 +390,9 @@ class GeminiApiClient(
 
         fun defaultHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
-                .connectTimeout(20, TimeUnit.SECONDS)
-                .readTimeout(45, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .writeTimeout(20, TimeUnit.SECONDS)
                 .build()
         }
     }

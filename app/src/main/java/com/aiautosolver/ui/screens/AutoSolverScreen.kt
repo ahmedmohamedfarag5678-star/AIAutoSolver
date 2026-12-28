@@ -69,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -308,13 +309,13 @@ private fun TopHeaderBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(SolverColors.PrimaryDim),
             contentAlignment = Alignment.Center
         ) {
@@ -322,67 +323,81 @@ private fun TopHeaderBar(
                 imageVector = Icons.Rounded.AutoAwesome,
                 contentDescription = null,
                 tint = SolverColors.Primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "AI Auto Solver",
-                style = MaterialTheme.typography.titleLarge,
-                fontSize = 17.sp
+                text = "Auto Solver",
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${uiState.usage.requestsToday}/${uiState.usage.dailyLimit} today • ${if (uiState.isAutoModeEnabled) "AUTO" else "PAUSED"}",
-                fontSize = 11.sp,
+                text = "${uiState.usage.requestsToday}/${uiState.usage.dailyLimit} • ${if (uiState.isAutoModeEnabled) "AUTO" else "PAUSED"}",
+                fontSize = 10.5.sp,
                 color = if (uiState.isAutoModeEnabled) SolverColors.Success else SolverColors.Warning,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        IconButton(onClick = onRescan) {
+        val iconBtnModifier = Modifier.size(34.dp)
+        val iconModifier = Modifier.size(20.dp)
+
+        IconButton(onClick = onRescan, modifier = iconBtnModifier) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Rescan current sheet",
-                tint = SolverColors.TextSecondary
+                tint = SolverColors.TextSecondary,
+                modifier = iconModifier
             )
         }
-        IconButton(onClick = onToggleAuto) {
+        IconButton(onClick = onToggleAuto, modifier = iconBtnModifier) {
             Icon(
                 imageVector = if (uiState.isAutoModeEnabled) Icons.Rounded.PauseCircle else Icons.Rounded.PlayCircle,
                 contentDescription = if (uiState.isAutoModeEnabled) "Pause auto scan" else "Resume auto scan",
-                tint = if (uiState.isAutoModeEnabled) SolverColors.Primary else SolverColors.Warning
+                tint = if (uiState.isAutoModeEnabled) SolverColors.Primary else SolverColors.Warning,
+                modifier = iconModifier
             )
         }
         if (uiState.batches.isNotEmpty()) {
-            IconButton(onClick = onClear) {
+            IconButton(onClick = onClear, modifier = iconBtnModifier) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteSweep,
                     contentDescription = "Clear answers",
-                    tint = SolverColors.TextSecondary
+                    tint = SolverColors.TextSecondary,
+                    modifier = iconModifier
                 )
             }
         }
         val activeRefsCount = uiState.references.count { it.enabled }
-        IconButton(onClick = onReferences) {
+        IconButton(onClick = onReferences, modifier = iconBtnModifier) {
             Icon(
                 imageVector = Icons.Rounded.MenuBook,
                 contentDescription = "Subject references",
-                tint = if (activeRefsCount > 0) SolverColors.Success else SolverColors.TextSecondary
+                tint = if (activeRefsCount > 0) SolverColors.Success else SolverColors.TextSecondary,
+                modifier = iconModifier
             )
         }
-        IconButton(onClick = onPrivacy) {
+        IconButton(onClick = onPrivacy, modifier = iconBtnModifier) {
             Icon(
                 imageVector = Icons.Rounded.PrivacyTip,
                 contentDescription = "Privacy info",
-                tint = SolverColors.TextSecondary
+                tint = SolverColors.TextSecondary,
+                modifier = iconModifier
             )
         }
-        IconButton(onClick = onSettings) {
+        IconButton(onClick = onSettings, modifier = iconBtnModifier) {
             Icon(
                 imageVector = Icons.Rounded.Settings,
                 contentDescription = "Settings",
-                tint = SolverColors.TextPrimary
+                tint = SolverColors.TextPrimary,
+                modifier = iconModifier
             )
         }
     }
