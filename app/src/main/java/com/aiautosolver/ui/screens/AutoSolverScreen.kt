@@ -3,6 +3,7 @@ package com.aiautosolver.ui.screens
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
@@ -50,7 +53,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +84,27 @@ fun AutoSolverScreen(
     onOpenAppSettings: () -> Unit
 ) {
     val listState = rememberLazyListState()
+    var manualCameraOverride by remember { mutableStateOf<Boolean?>(null) }
+
+    // Reset manual override whenever a new scan starts or a new answer batch arrives
+    LaunchedEffect(uiState.batches.size, uiState.isAnalyzing) {
+        manualCameraOverride = null
+    }
+
+    // Automatically expand camera while scanning/capturing, shrink when reading answers
+    val shouldAutoExpandCamera = uiState.batches.isEmpty() ||
+        uiState.isAnalyzing ||
+        uiState.detectionPhase == DetectionPhase.SEARCHING ||
+        uiState.detectionPhase == DetectionPhase.DOCUMENT_DETECTED ||
+        uiState.detectionPhase == DetectionPhase.STABILIZING ||
+        uiState.detectionPhase == DetectionPhase.CAPTURING
+
+    val isCameraExpanded = manualCameraOverride ?: shouldAutoExpandCamera
+    val cameraWeight by animateFloatAsState(
+        targetValue = if (isCameraExpanded) 0.80f else 0.24f,
+        label = "cameraWeight"
+    )
+    val answersWeight = (1f - cameraWeight).coerceAtLeast(0.18f)
 
     // Automatically scroll to newly solved answer batches
     LaunchedEffect(uiState.batches.size) {
@@ -117,10 +143,12 @@ fun AutoSolverScreen(
             CameraPreviewCard(
                 uiState = uiState,
                 viewModel = viewModel,
+                isExpanded = isCameraExpanded,
+                onToggleExpand = { manualCameraOverride = !isCameraExpanded },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.41f)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .weight(cameraWeight)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             )
 
             // API setup reminder banner (non-blocking)
@@ -193,7 +221,7 @@ fun AutoSolverScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.59f)
+                    .weight(answersWeight)
             ) {
                 if (uiState.batches.isEmpty()) {
                     EmptyAnswersPlaceholder(
@@ -324,6 +352,8 @@ private fun TopHeaderBar(
 private fun CameraPreviewCard(
     uiState: SolverUiState,
     viewModel: SolverViewModel,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -382,13 +412,31 @@ private fun CameraPreviewCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp)
+                .padding(12.dp)
                 .border(
                     width = 1.dp,
                     color = frameBorderColor.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(12.dp)
                 )
         )
+
+        // Expand / Collapse camera size button
+        IconButton(
+            onClick = onToggleExpand,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color(0x990A0E14))
+        ) {
+            Icon(
+                imageVector = if (isExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                contentDescription = if (isExpanded) "Shrink camera view" else "Expand camera view",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+        }
 
         // Analyzing badge at top center
         if (uiState.isAnalyzing) {
